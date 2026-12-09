@@ -12,7 +12,10 @@ struct ContentView: View {
             } else {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
                     SidebarView(showAddAccountSheet: $showAddAccountSheet)
-                        .navigationSplitViewColumnWidth(min: 310, ideal: 360, max: 460)
+                        .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
+                } content: {
+                    MessageListView()
+                        .navigationSplitViewColumnWidth(min: 280, ideal: 330, max: 440)
                 } detail: {
                     MessageDetailView()
                 }
@@ -23,8 +26,9 @@ struct ContentView: View {
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .glassSurface(cornerRadius: 20)
-                    .padding(.bottom, 18)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(radius: 6)
+                    .padding(.bottom, 16)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
@@ -43,8 +47,9 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .glassSurface(cornerRadius: 12)
-                .padding(.bottom, 18)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                .shadow(radius: 6)
+                .padding(.bottom, 16)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: store.toastMessage)
@@ -54,20 +59,15 @@ struct ContentView: View {
     }
 
     private var onboardingView: some View {
-        VStack(spacing: 22) {
-            ZStack {
-                Circle()
-                    .fill(Color.blue.opacity(0.18))
-                    .frame(width: 76, height: 76)
-                Image(systemName: "bolt.shield.fill")
-                    .font(.system(size: 38))
-                    .foregroundStyle(.blue.gradient)
-            }
+        VStack(spacing: 20) {
+            Image(systemName: "envelope.badge.shield.half.filled")
+                .font(.system(size: 52))
+                .foregroundStyle(Color.accentColor)
 
-            Text("Mailsy for Mac")
+            Text("Welcome to Mailsy")
                 .font(.largeTitle.weight(.bold))
 
-            Text("Visualize your Mailsy inbox in a native Liquid Glass workspace, or connect your Gmail / IMAP account.")
+            Text("View your disposable Mailsy emails natively on macOS, or connect an IMAP / Gmail account.")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -77,13 +77,10 @@ struct ContentView: View {
                 Button {
                     Task { await store.createDisposableMailsyAccount() }
                 } label: {
-                    Label("New Temp Email", systemImage: "sparkles")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .glassSurface(cornerRadius: 10, isSelected: true)
+                    Label("New Temp Email", systemImage: "plus.circle.fill")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
 
                 Button {
                     Task {
@@ -94,23 +91,17 @@ struct ContentView: View {
                     }
                 } label: {
                     Label("Import Local Mailsy", systemImage: "terminal")
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .glassSurface(cornerRadius: 10)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
 
                 Button {
                     showAddAccountSheet = true
                 } label: {
-                    Label("Connect Gmail / IMAP", systemImage: "envelope.badge")
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .glassSurface(cornerRadius: 10)
+                    Label("Connect Gmail / IMAP", systemImage: "server.rack")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

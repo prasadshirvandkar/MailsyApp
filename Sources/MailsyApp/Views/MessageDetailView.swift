@@ -64,48 +64,49 @@ struct MessageDetailView: View {
             } else {
                 ContentUnavailableView(
                     "No Message Selected",
-                    systemImage: "envelope.open",
-                    description: Text("Select an email from the sidebar to read its HTML or plain-text content.")
+                    systemImage: "envelope",
+                    description: Text("Select a message from the list to read its contents.")
                 )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .textBackgroundColor))
     }
 
     @ViewBuilder
     private func headerView(for message: MailMessage) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(message.subject)
-                .font(.title2.weight(.semibold))
-                .textSelection(.enabled)
+        HStack(alignment: .top, spacing: 12) {
+            Circle()
+                .fill(Color.accentColor.opacity(0.15))
+                .frame(width: 40, height: 40)
+                .overlay(
+                    Text(message.from.initials)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                )
 
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text("From:")
-                            .foregroundStyle(.secondary)
-                        Text("\(message.from.displayName) <\(message.from.address)>")
-                            .fontWeight(.medium)
-                            .textSelection(.enabled)
-                    }
-                    .font(.callout)
-
-                    if !message.to.isEmpty {
-                        HStack(spacing: 6) {
-                            Text("To:")
-                                .foregroundStyle(.secondary)
-                            Text(message.to.map(\.address).joined(separator: ", "))
-                                .textSelection(.enabled)
-                        }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(message.subject)
+                        .font(.title3.weight(.semibold))
+                        .textSelection(.enabled)
+                    Spacer()
+                    Text(message.receivedAt.formatted(date: .abbreviated, time: .shortened))
                         .font(.caption)
-                    }
+                        .foregroundStyle(.secondary)
                 }
 
-                Spacer()
-
-                Text(message.receivedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption)
+                Text("From: \(message.from.displayName) <\(message.from.address)>")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+
+                if !message.to.isEmpty {
+                    Text("To: \(message.to.map(\.address).joined(separator: ", "))")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .textSelection(.enabled)
+                }
             }
         }
         .padding(.horizontal, 20)
@@ -131,7 +132,7 @@ struct MessageDetailView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .glassSurface(cornerRadius: 8)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
                 }
             }
             .padding(.horizontal, 20)
