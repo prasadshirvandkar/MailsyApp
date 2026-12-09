@@ -8,8 +8,9 @@ struct MailsyApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(store)
-                .frame(minWidth: 960, minHeight: 620)
+                .frame(minWidth: 1020, minHeight: 640)
         }
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Disposable Mailsy Address") {
