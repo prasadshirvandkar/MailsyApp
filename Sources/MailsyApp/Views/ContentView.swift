@@ -10,6 +10,10 @@ struct ContentView: View {
             WindowConfigurator()
                 .frame(width: 0, height: 0)
 
+            // Full-bleed translucent dark backdrop so there is never a white border
+            VisualEffectBlur(material: .underWindowBackground, blendingMode: .behindWindow)
+                .ignoresSafeArea()
+
             HStack(spacing: 0) {
                 if isSidebarVisible {
                     SidebarView(
@@ -17,14 +21,19 @@ struct ContentView: View {
                         isSidebarVisible: $isSidebarVisible
                     )
                     .frame(width: 300)
+                    .padding(.leading, 8)
+                    .padding(.vertical, 8)
                     .transition(.move(edge: .leading).combined(with: .opacity))
                 }
 
-                if store.accounts.isEmpty {
-                    onboardingView
-                } else {
-                    MessageDetailView(isSidebarVisible: $isSidebarVisible)
+                Group {
+                    if store.accounts.isEmpty {
+                        onboardingView
+                    } else {
+                        MessageDetailView(isSidebarVisible: $isSidebarVisible)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .ignoresSafeArea(.container, edges: .top)
 
@@ -34,8 +43,6 @@ struct ContentView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .glassSurface(cornerRadius: 20, fillOpacity: 0.14)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .shadow(radius: 10)
                     .padding(.bottom, 18)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -55,11 +62,11 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-                .shadow(radius: 10)
+                .glassSurface(cornerRadius: 12, fillOpacity: 0.14)
                 .padding(.bottom, 18)
             }
         }
+        .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.2), value: store.toastMessage)
         .sheet(isPresented: $showAddAccountSheet) {
             AddAccountSheet()
@@ -67,59 +74,101 @@ struct ContentView: View {
     }
 
     private var onboardingView: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "bolt.shield.fill")
-                .font(.system(size: 54))
-                .foregroundStyle(.blue.gradient)
+        ZStack {
+            // Subtle ambient glow behind the glass card
+            Circle()
+                .fill(Color.blue.opacity(0.16))
+                .frame(width: 320, height: 320)
+                .blur(radius: 90)
+                .offset(y: -40)
 
-            Text("Mailsy for Mac")
-                .font(.largeTitle.weight(.bold))
-
-            Text("Visualize your Mailsy inbox in a translucent Liquid Glass workspace, or connect your Gmail / IMAP account.")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 420)
-
-            HStack(spacing: 12) {
-                Button {
-                    Task { await store.createDisposableMailsyAccount() }
-                } label: {
-                    Label("New Temp Email", systemImage: "bolt.badge.plus")
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .glassSurface(cornerRadius: 10, fillOpacity: 0.14, isSelected: true)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    Task {
-                        let imported = await store.importFromLocalMailsyCLI()
-                        if !imported {
-                            showAddAccountSheet = true
+            VStack(spacing: 22) {
+                if !isSidebarVisible {
+                    HStack {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                isSidebarVisible = true
+                            }
+                        } label: {
+                            Image(systemName: "sidebar.left")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
+                        .buttonStyle(.plain)
+                        .padding(.leading, 76)
+                        Spacer()
                     }
-                } label: {
-                    Label("Import Local Mailsy", systemImage: "terminal")
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .glassSurface(cornerRadius: 10, fillOpacity: 0.08)
                 }
-                .buttonStyle(.plain)
 
-                Button {
-                    showAddAccountSheet = true
-                } label: {
-                    Label("Connect Gmail / IMAP", systemImage: "envelope.badge")
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .glassSurface(cornerRadius: 10, fillOpacity: 0.08)
+                Spacer()
+
+                VStack(spacing: 18) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.blue.opacity(0.2))
+                            .frame(width: 72, height: 72)
+                        Image(systemName: "bolt.shield.fill")
+                            .font(.system(size: 36))
+                            .foregroundStyle(.blue.gradient)
+                    }
+
+                    Text("Mailsy for Mac")
+                        .font(.largeTitle.weight(.bold))
+
+                    Text("Visualize your Mailsy inbox in a translucent Liquid Glass workspace, or connect your Gmail / IMAP account.")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 400)
+
+                    HStack(spacing: 12) {
+                        Button {
+                            Task { await store.createDisposableMailsyAccount() }
+                        } label: {
+                            Label("New Temp Email", systemImage: "sparkles")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .glassSurface(cornerRadius: 10, fillOpacity: 0.16, isSelected: true)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            Task {
+                                let imported = await store.importFromLocalMailsyCLI()
+                                if !imported {
+                                    showAddAccountSheet = true
+                                }
+                            }
+                        } label: {
+                            Label("Import Local Mailsy", systemImage: "terminal")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .glassSurface(cornerRadius: 10, fillOpacity: 0.08)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            showAddAccountSheet = true
+                        } label: {
+                            Label("Connect Gmail / IMAP", systemImage: "envelope.badge")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .glassSurface(cornerRadius: 10, fillOpacity: 0.08)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 4)
                 }
-                .buttonStyle(.plain)
+                .padding(36)
+                .glassSurface(cornerRadius: 20, fillOpacity: 0.06)
+
+                Spacer()
             }
+            .padding(32)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .padding(40)
     }
 }

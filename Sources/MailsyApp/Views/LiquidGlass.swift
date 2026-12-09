@@ -2,16 +2,18 @@ import AppKit
 import SwiftUI
 
 /// Native macOS behind-window translucency for the Liquid Glass sidebar.
+/// Uses `.hudWindow` material so desktop wallpaper & colors genuinely bleed through.
 struct VisualEffectBlur: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .sidebar
+    var material: NSVisualEffectView.Material = .hudWindow
     var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
-    var state: NSVisualEffectView.State = .followsWindowActiveState
+    var state: NSVisualEffectView.State = .active
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = material
         view.blendingMode = blendingMode
         view.state = state
+        view.isEmphasized = true
         return view
     }
 
@@ -32,7 +34,9 @@ struct WindowConfigurator: NSViewRepresentable {
             window.titleVisibility = .hidden
             window.styleMask.insert(.fullSizeContentView)
             window.isMovableByWindowBackground = true
+            window.isOpaque = false
             window.backgroundColor = .clear
+            window.appearance = NSAppearance(named: .darkAqua)
         }
         return view
     }
@@ -40,37 +44,53 @@ struct WindowConfigurator: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
-/// Subtle specular Liquid Glass pill/card surface.
+/// Specular Liquid Glass pill/card surface with top-edge highlight and subtle inner depth.
 struct GlassSurfaceModifier: ViewModifier {
     var cornerRadius: CGFloat = 10
-    var fillOpacity: Double = 0.07
+    var fillOpacity: Double = 0.08
     var isSelected: Bool = false
 
     func body(content: Content) -> some View {
         content
             .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(isSelected ? Color.white.opacity(0.13) : Color.white.opacity(fillOpacity))
+                ZStack {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .opacity(isSelected ? 0.9 : 0.55)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(isSelected ? 0.18 : fillOpacity + 0.04),
+                                    Color.white.opacity(isSelected ? 0.06 : fillOpacity * 0.4)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                }
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(isSelected ? 0.28 : 0.16),
-                                Color.white.opacity(0.03)
+                                Color.white.opacity(isSelected ? 0.42 : 0.24),
+                                Color.white.opacity(0.06),
+                                Color.white.opacity(0.12)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: 0.75
+                        lineWidth: 0.8
                     )
             )
+            .shadow(color: .black.opacity(isSelected ? 0.25 : 0.12), radius: isSelected ? 8 : 4, y: 2)
     }
 }
 
 extension View {
-    func glassSurface(cornerRadius: CGFloat = 10, fillOpacity: Double = 0.07, isSelected: Bool = false) -> some View {
+    func glassSurface(cornerRadius: CGFloat = 10, fillOpacity: Double = 0.08, isSelected: Bool = false) -> some View {
         modifier(GlassSurfaceModifier(cornerRadius: cornerRadius, fillOpacity: fillOpacity, isSelected: isSelected))
     }
 }
