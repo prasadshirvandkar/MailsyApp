@@ -2,7 +2,6 @@ import SwiftUI
 
 struct MessageDetailView: View {
     @EnvironmentObject private var store: MailStore
-    @Binding var isSidebarVisible: Bool
     @State private var renderMode: MessageRenderMode = .html
     @State private var rawSourceText: String?
 
@@ -10,15 +9,12 @@ struct MessageDetailView: View {
         Group {
             if let message = store.selectedMessage {
                 VStack(spacing: 0) {
-                    topActionBar(for: message)
                     headerView(for: message)
                     Divider()
-                        .overlay(Color.white.opacity(0.08))
 
                     if !message.attachments.isEmpty {
                         attachmentsBar(message.attachments)
                         Divider()
-                            .overlay(Color.white.opacity(0.08))
                     }
 
                     bodyContentView(for: message)
@@ -31,102 +27,49 @@ struct MessageDetailView: View {
                     renderMode = store.settings.defaultRenderMode
                     rawSourceText = message.rawSource
                 }
-            } else {
-                VStack(spacing: 0) {
-                    if !isSidebarVisible {
-                        HStack {
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    isSidebarVisible = true
-                                }
-                            } label: {
-                                Image(systemName: "sidebar.left")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                .toolbar {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Picker("View Mode", selection: $renderMode) {
+                            ForEach(MessageRenderMode.allCases) { mode in
+                                Text(mode.rawValue).tag(mode)
                             }
-                            .buttonStyle(.plain)
-                            .padding(.leading, 76)
-                            Spacer()
                         }
-                        .padding(.top, 10)
-                    }
+                        .pickerStyle(.segmented)
+                        .onChange(of: renderMode) { _, newValue in
+                            if newValue == .rawSource && rawSourceText == nil {
+                                Task {
+                                    rawSourceText = await store.loadRawSource(for: message)
+                                }
+                            }
+                        }
 
-                    ContentUnavailableView(
-                        "No Message Selected",
-                        systemImage: "envelope.open",
-                        description: Text("Select an email from the Liquid Glass sidebar to view its HTML or plain-text content.")
-                    )
+                        Button {
+                            Task { await store.setReadStatus(message, seen: !message.seen) }
+                        } label: {
+                            Label(
+                                message.seen ? "Mark Unread" : "Mark Read",
+                                systemImage: message.seen ? "envelope.badge" : "envelope.open"
+                            )
+                        }
+                        .help(message.seen ? "Mark as unread" : "Mark as read")
+
+                        Button(role: .destructive) {
+                            Task { await store.deleteMessage(message) }
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                        .help("Delete message (⌫)")
+                    }
                 }
+            } else {
+                ContentUnavailableView(
+                    "No Message Selected",
+                    systemImage: "envelope.open",
+                    description: Text("Select an email from the sidebar to read its HTML or plain-text content.")
+                )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.clear)
-    }
-
-    @ViewBuilder
-    private func topActionBar(for message: MailMessage) -> some View {
-        HStack(spacing: 10) {
-            if !isSidebarVisible {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        isSidebarVisible = true
-                    }
-                } label: {
-                    Image(systemName: "sidebar.left")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .padding(.leading, 64)
-            }
-
-            Picker("View Mode", selection: $renderMode) {
-                ForEach(MessageRenderMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 260)
-            .onChange(of: renderMode) { _, newValue in
-                if newValue == .rawSource && rawSourceText == nil {
-                    Task {
-                        rawSourceText = await store.loadRawSource(for: message)
-                    }
-                }
-            }
-
-            Spacer()
-
-            Button {
-                Task { await store.setReadStatus(message, seen: !message.seen) }
-            } label: {
-                Label(
-                    message.seen ? "Mark Unread" : "Mark Read",
-                    systemImage: message.seen ? "envelope.badge" : "envelope.open"
-                )
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .glassSurface(cornerRadius: 7, fillOpacity: 0.06)
-            }
-            .buttonStyle(.plain)
-
-            Button(role: .destructive) {
-                Task { await store.deleteMessage(message) }
-            } label: {
-                Image(systemName: "trash")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.red.opacity(0.9))
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .glassSurface(cornerRadius: 7, fillOpacity: 0.06)
-            }
-            .buttonStyle(.plain)
-            .help("Delete message (⌫)")
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 6)
     }
 
     @ViewBuilder
@@ -166,7 +109,7 @@ struct MessageDetailView: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.vertical, 14)
     }
 
     @ViewBuilder
@@ -188,7 +131,7 @@ struct MessageDetailView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .glassSurface(cornerRadius: 8, fillOpacity: 0.06)
+                    .glassSurface(cornerRadius: 8)
                 }
             }
             .padding(.horizontal, 20)

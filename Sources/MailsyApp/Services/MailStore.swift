@@ -39,8 +39,20 @@ final class MailStore: ObservableObject {
 
         if let data = UserDefaults.standard.data(forKey: accountsStorageKey),
            let decoded = try? JSONDecoder().decode([MailAccount].self, from: data) {
-            self.accounts = decoded
-            self.selectedAccountID = decoded.first?.id
+            var unique: [MailAccount] = []
+            for acc in decoded {
+                if !unique.contains(where: {
+                    $0.providerType == acc.providerType &&
+                    $0.email.caseInsensitiveCompare(acc.email) == .orderedSame
+                }) {
+                    unique.append(acc)
+                }
+            }
+            self.accounts = unique
+            self.selectedAccountID = unique.first?.id
+            if unique.count != decoded.count {
+                saveAccounts()
+            }
         }
 
         rescheduleTimer()
@@ -216,8 +228,26 @@ final class MailStore: ObservableObject {
     }
 
     func importFromLocalMailsyCLI() async -> Bool {
+        guard !isLoading else { return false }
         guard let found = MailsyProvider.shared.detectLocalMailsyAccount(cliPath: settings.mailsyCLIPath) else {
             return false
+        }
+
+        // If this local mailsy email is already in the app, just select and refresh it
+        if let existing = accounts.first(where: {
+            $0.providerType == .mailsy && $0.email.caseInsensitiveCompare(found.email) == .orderedSame
+        }) {
+            if let token = found.token, !token.isEmpty {
+                try? KeychainService.shared.saveSecret(token, forAccountID: existing.id, key: "token")
+            }
+            if let password = found.password, !password.isEmpty {
+                try? KeychainService.shared.saveSecret(password, forAccountID: existing.id, key: "password")
+            }
+            selectedAccountID = existing.id
+            selectedMessageID = nil
+            showToast("Switched to \(existing.email)")
+            await refreshSelectedAccount()
+            return true
         }
 
         if let password = found.password, !password.isEmpty {
@@ -295,6 +325,26 @@ final class MailStore: ObservableObject {
     // MARK: - Persistence & Timer
 
     private func addAccount(_ account: MailAccount) {
+        if let idx = accounts.firstIndex(where: {
+            $0.providerType == account.providerType &&
+            $0.email.caseInsensitiveCompare(account.email) == .orderedSame
+        }) {
+            // Migrate any saved secrets to the existing account ID if needed, or replace metadata
+            let existingID = accounts[idx].id
+            if existingID != account.id {
+                if let pw = KeychainService.shared.getSecret(forAccountID: account.id, key: "password") {
+                    try? KeychainService.shared.saveSecret(pw, forAccountID: existingID, key: "password")
+                }
+                if let tok = KeychainService.shared.getSecret(forAccountID: account.id, key: "token") {
+                    try? KeychainService.shared.saveSecret(tok, forAccountID: existingID, key: "token")
+                }
+                KeychainService.shared.deleteSecrets(forAccountID: account.id)
+            }
+            selectedAccountID = existingID
+            selectedMessageID = nil
+            saveAccounts()
+            return
+        }
         accounts.append(account)
         selectedAccountID = account.id
         selectedMessageID = nil

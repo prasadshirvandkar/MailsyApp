@@ -3,379 +3,256 @@ import SwiftUI
 struct SidebarView: View {
     @EnvironmentObject private var store: MailStore
     @Binding var showAddAccountSheet: Bool
-    @Binding var isSidebarVisible: Bool
 
-    @State private var showSearchBar = false
     @State private var hoveredMessageID: String?
-    @State private var hoveredAccountID: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
-            // Top bar aligned next to macOS traffic lights
-            topToolbar
-                .padding(.top, 10)
-                .padding(.bottom, 10)
-                .padding(.leading, 76) // Clear space for traffic lights
-                .padding(.trailing, 12)
+            // Top Controls: New Temp Email + Account Switcher + Add Account
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Button {
+                        Task { await store.createDisposableMailsyAccount() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("New Temp Email")
+                                .font(.system(size: 13, weight: .semibold))
+                            if store.isLoading {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                        .glassSurface(cornerRadius: 10, isSelected: true)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Generate a new Mailsy disposable address (⌘N)")
 
-            if showSearchBar {
-                HStack(spacing: 6) {
+                    Button {
+                        showAddAccountSheet = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 34, height: 34)
+                            .glassSurface(cornerRadius: 10)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Add Mailsy, IMAP, or Gmail account")
+                }
+
+                // Compact Account Switcher
+                if !store.accounts.isEmpty {
+                    accountSwitcherBar
+                }
+
+                // Inline Search Bar
+                HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .font(.caption)
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                    TextField("Search mails…", text: $store.searchQuery)
+                    TextField("Search subject, sender, or preview…", text: $store.searchQuery)
                         .textFieldStyle(.plain)
-                        .font(.subheadline)
+                        .font(.system(size: 13))
                     if !store.searchQuery.isEmpty {
                         Button {
                             store.searchQuery = ""
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.caption)
+                                .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .glassSurface(cornerRadius: 8, fillOpacity: 0.08)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 10)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .padding(.vertical, 7)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    // Primary Glass Pill Action (like "New Chat" in Cursor)
-                    VStack(spacing: 4) {
-                        Button {
-                            Task { await store.createDisposableMailsyAccount() }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "bolt.shield")
-                                    .font(.subheadline.weight(.medium))
-                                Text("New Temp Email")
-                                    .font(.subheadline.weight(.medium))
-                                Spacer()
-                                if store.isLoading {
-                                    ProgressView()
-                                        .controlSize(.mini)
-                                }
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .glassSurface(cornerRadius: 8, fillOpacity: 0.09)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+            Divider()
 
-                        sidebarActionRow(icon: "envelope.badge", title: "Connect Gmail / IMAP") {
-                            showAddAccountSheet = true
-                        }
-
-                        sidebarActionRow(icon: "terminal", title: "Import Local Mailsy") {
-                            Task {
-                                let ok = await store.importFromLocalMailsyCLI()
-                                if !ok {
-                                    showAddAccountSheet = true
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 10)
-
-                    // Accounts Section
-                    if !store.accounts.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text("Accounts")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Button {
-                                    showAddAccountSheet = true
-                                } label: {
-                                    Image(systemName: "plus")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                                .help("Add Account")
-                            }
-                            .padding(.horizontal, 14)
-
-                            ForEach(store.accounts) { account in
-                                accountRow(account)
-                            }
-                            .padding(.horizontal, 10)
-                        }
-                    }
-
-                    // Inbox Messages Section
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(store.showUnreadOnly ? "Unread" : "Inbox")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            if let id = store.selectedAccountID {
-                                let unread = store.unreadCount(for: id)
-                                if unread > 0 {
-                                    Text("\(unread) unread")
-                                        .font(.caption2)
-                                        .foregroundStyle(.blue)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 14)
-
-                        if store.selectedAccount == nil {
-                            Text("No account selected")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                        } else if store.currentMessages.isEmpty && !store.isLoading {
-                            Text(store.searchQuery.isEmpty ? "No messages yet" : "No matches")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
+            // Spacious Inbox Message List
+            if store.selectedAccount == nil {
+                ContentUnavailableView(
+                    "No Account",
+                    systemImage: "tray",
+                    description: Text("Create a temp email or import your local mailsy CLI.")
+                )
+            } else if store.currentMessages.isEmpty && !store.isLoading {
+                ContentUnavailableView(
+                    store.searchQuery.isEmpty ? "Inbox Empty" : "No Matches",
+                    systemImage: "envelope.open",
+                    description: Text(
+                        store.searchQuery.isEmpty
+                            ? "Waiting for emails to \(store.selectedAccount?.email ?? "")"
+                            : "Try another search term."
+                    )
+                )
+            } else {
+                List(selection: Binding(
+                    get: { store.selectedMessageID },
+                    set: { newID in
+                        if let newID, let msg = store.currentMessages.first(where: { $0.id == newID }) {
+                            Task { await store.selectMessage(msg) }
                         } else {
-                            LazyVStack(spacing: 2) {
-                                ForEach(store.currentMessages) { message in
-                                    messageRow(message)
-                                }
-                            }
-                            .padding(.horizontal, 10)
+                            store.selectedMessageID = newID
                         }
+                    }
+                )) {
+                    ForEach(store.currentMessages) { message in
+                        messageRow(message)
+                            .tag(message.id)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+                            .listRowSeparator(.hidden)
                     }
                 }
-                .padding(.vertical, 4)
+                .listStyle(.sidebar)
             }
 
             Divider()
-                .overlay(Color.white.opacity(0.08))
 
-            // Bottom Footer (Cursor-style user/account bar)
+            // Bottom Pinned Footer
             bottomFooter
         }
-        .background(
-            ZStack {
-                VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow)
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(0.08),
-                        Color.white.opacity(0.01)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            }
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.28),
-                            Color.white.opacity(0.05),
-                            Color.white.opacity(0.12)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.9
-                )
-        )
-        .shadow(color: .black.opacity(0.35), radius: 14, x: 0, y: 4)
     }
 
     // MARK: - Subviews
 
-    private var topToolbar: some View {
-        HStack(spacing: 12) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    isSidebarVisible.toggle()
+    private var accountSwitcherBar: some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(store.accounts) { account in
+                    Button {
+                        store.selectedAccountID = account.id
+                        store.selectedMessageID = nil
+                        Task { await store.refreshSelectedAccount() }
+                    } label: {
+                        HStack {
+                            Label(account.email, systemImage: account.providerType.systemImage)
+                            if account.id == store.selectedAccountID {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+
+                Button {
+                    Task { _ = await store.importFromLocalMailsyCLI() }
+                } label: {
+                    Label("Import Local Mailsy CLI", systemImage: "terminal")
+                }
+
+                Button {
+                    showAddAccountSheet = true
+                } label: {
+                    Label("Connect Gmail / IMAP…", systemImage: "envelope.badge")
+                }
+
+                if let active = store.selectedAccount {
+                    Divider()
+                    Button("Remove \(active.email)", role: .destructive) {
+                        Task { await store.removeAccount(active, deleteRemote: false) }
+                    }
                 }
             } label: {
-                Image(systemName: "sidebar.left")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Image(systemName: store.selectedAccount?.providerType.systemImage ?? "person.circle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.blue)
+                    Text(store.selectedAccount?.email ?? "Select Account")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-            .buttonStyle(.plain)
-            .help("Toggle Sidebar")
+            .menuStyle(.borderlessButton)
 
             Button {
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    showSearchBar.toggle()
-                    if !showSearchBar { store.searchQuery = "" }
-                }
+                store.copyActiveEmailToClipboard()
             } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.subheadline)
-                    .foregroundStyle(showSearchBar ? .primary : .secondary)
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 12))
+                    .frame(width: 28, height: 28)
+                    .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
-            .help("Search Inbox (⌘F)")
-
-            Spacer()
+            .help("Copy active email (⇧⌘C)")
 
             Button {
                 Task { await store.refreshSelectedAccount() }
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12))
+                    .frame(width: 28, height: 28)
+                    .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
-            .help("Refresh Inbox (⌘R)")
-        }
-    }
-
-    private func sidebarActionRow(icon: String, title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 18)
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(.primary.opacity(0.9))
-                Spacer()
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func accountRow(_ account: MailAccount) -> some View {
-        let isSelected = account.id == store.selectedAccountID
-        let isHovered = hoveredAccountID == account.id
-
-        return Button {
-            store.selectedAccountID = account.id
-            store.selectedMessageID = nil
-            Task { await store.refreshSelectedAccount() }
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: account.providerType.systemImage)
-                    .font(.caption)
-                    .foregroundStyle(isSelected ? .blue : .secondary)
-                    .frame(width: 16)
-
-                Text(account.email)
-                    .font(.caption.weight(isSelected ? .semibold : .regular))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                Spacer()
-
-                if isHovered {
-                    Button {
-                        store.copyToClipboard(account.email)
-                    } label: {
-                        Image(systemName: "doc.on.doc")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Copy address")
-                } else {
-                    let unread = store.unreadCount(for: account.id)
-                    if unread > 0 {
-                        Text("\(unread)")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .glassSurface(
-                cornerRadius: 7,
-                fillOpacity: isSelected ? 0.12 : (isHovered ? 0.05 : 0.0),
-                isSelected: isSelected
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            hoveredAccountID = hovering ? account.id : nil
-        }
-        .contextMenu {
-            Button("Copy Email Address") {
-                store.copyToClipboard(account.email)
-            }
-            Divider()
-            Button("Remove from App", role: .destructive) {
-                Task { await store.removeAccount(account, deleteRemote: false) }
-            }
-            if account.providerType == .mailsy {
-                Button("Dispose Account Permanently", role: .destructive) {
-                    Task { await store.removeAccount(account, deleteRemote: true) }
-                }
-            }
+            .help("Refresh inbox (⌘R)")
         }
     }
 
     private func messageRow(_ message: MailMessage) -> some View {
-        let isSelected = store.selectedMessageID == message.id
-        let isHovered = hoveredMessageID == message.id
+        HStack(alignment: .top, spacing: 10) {
+            ZStack(alignment: .topLeading) {
+                Circle()
+                    .fill(avatarColor(for: message.from.address).opacity(0.2))
+                    .frame(width: 36, height: 36)
+                    .overlay(
+                        Text(message.from.initials)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(avatarColor(for: message.from.address))
+                    )
 
-        return Button {
-            Task { await store.selectMessage(message) }
-        } label: {
-            HStack(alignment: .center, spacing: 8) {
-                // Unread dot or mail icon
                 if !message.seen {
                     Circle()
                         .fill(Color.blue)
-                        .frame(width: 7, height: 7)
-                        .frame(width: 14)
-                } else {
-                    Image(systemName: "envelope.open")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 14)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(message.from.displayName)
-                            .font(.subheadline.weight(message.seen ? .regular : .semibold))
-                            .lineLimit(1)
-                        Spacer()
-                        Text(Self.compactRelativeDate(message.receivedAt))
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-
-                    Text(message.subject)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .frame(width: 9, height: 9)
+                        .offset(x: -1, y: -1)
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .glassSurface(
-                cornerRadius: 8,
-                fillOpacity: isSelected ? 0.12 : (isHovered ? 0.05 : 0.0),
-                isSelected: isSelected
-            )
-            .contentShape(Rectangle())
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(message.from.displayName)
+                        .font(.system(size: 13.5, weight: message.seen ? .medium : .bold))
+                        .lineLimit(1)
+                    Spacer()
+                    Text(Self.compactRelativeDate(message.receivedAt))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+
+                Text(message.subject)
+                    .font(.system(size: 12.5, weight: message.seen ? .regular : .semibold))
+                    .lineLimit(1)
+
+                if !message.intro.isEmpty {
+                    Text(message.intro)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            hoveredMessageID = hovering ? message.id : nil
-        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 4)
+        .contentShape(Rectangle())
         .contextMenu {
             Button(message.seen ? "Mark as Unread" : "Mark as Read") {
                 Task { await store.setReadStatus(message, seen: !message.seen) }
@@ -404,47 +281,46 @@ struct SidebarView: View {
                         .foregroundStyle(.green)
                 )
 
-            Text(activeEmail)
-                .font(.caption.weight(.medium))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(.primary.opacity(0.9))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(activeEmail)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let id = store.selectedAccountID {
+                    let unread = store.unreadCount(for: id)
+                    Text("\(store.currentMessages.count) messages · \(unread) unread")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             Spacer()
 
-            Button {
-                store.copyActiveEmailToClipboard()
-            } label: {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.body)
-                    .foregroundStyle(.blue)
+            Toggle(isOn: $store.showUnreadOnly) {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+                    .font(.system(size: 14))
             }
-            .buttonStyle(.plain)
-            .disabled(store.selectedAccount == nil)
-            .help("Copy active email address (⇧⌘C)")
-
-            Button {
-                store.showUnreadOnly.toggle()
-            } label: {
-                Image(systemName: "line.3.horizontal.decrease")
-                    .font(.caption)
-                    .foregroundStyle(store.showUnreadOnly ? .blue : .secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Toggle Unread Only")
+            .toggleStyle(.button)
+            .buttonStyle(.borderless)
+            .help("Show Unread Only")
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 10)
     }
 
+    private func avatarColor(for email: String) -> Color {
+        let palette: [Color] = [.blue, .indigo, .purple, .teal, .orange, .pink]
+        return palette[abs(email.hashValue) % palette.count]
+    }
+
     private static func compactRelativeDate(_ date: Date) -> String {
-        let seconds = Int(Date().timeIntervalSince(date))
-        if seconds < 60 { return "now" }
-        let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes)m" }
-        let hours = minutes / 60
-        if hours < 24 { return "\(hours)h" }
-        let days = hours / 24
-        return "\(days)d"
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) {
+            return date.formatted(date: .omitted, time: .shortened)
+        } else if calendar.isDateInYesterday(date) {
+            return "Yesterday"
+        } else {
+            return date.formatted(date: .abbreviated, time: .omitted)
+        }
     }
 }
